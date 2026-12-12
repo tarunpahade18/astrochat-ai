@@ -12,16 +12,16 @@ app.use(cors({ origin: process.env.CORS_ORIGIN?.split(',') || false }));
 app.use(express.json({ limit: '12mb' }));
 app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, limit: 100, standardHeaders: 'draft-8', legacyHeaders: false }));
 
-const required = ['DATABASE_URL', 'NEON_AUTH_BASE_URL', 'OPENROUTER_API_KEY', 'CF_ACCOUNT_ID', 'CF_AI_GATEWAY_ID'];
+const required = ['DATABASE_URL', 'NEON_AUTH_BASE_URL', 'OPENROUTER_API_KEY', 'CF_AIG_TOKEN', 'CF_ACCOUNT_ID', 'CF_AI_GATEWAY_ID'];
 const missing = required.filter(key => !process.env[key]);
 if (missing.length) console.error('Missing environment variables:', missing.join(', '));
 
 const gateway = () => `https://gateway.ai.cloudflare.com/v1/${encodeURIComponent(process.env.CF_ACCOUNT_ID)}/${encodeURIComponent(process.env.CF_AI_GATEWAY_ID)}/openrouter/v1`;
 async function provider(path, body) {
-  if (!process.env.OPENROUTER_API_KEY || !process.env.CF_ACCOUNT_ID || !process.env.CF_AI_GATEWAY_ID) throw new Error('AI provider is not configured');
+  if (!process.env.OPENROUTER_API_KEY || !process.env.CF_AIG_TOKEN || !process.env.CF_ACCOUNT_ID || !process.env.CF_AI_GATEWAY_ID) throw new Error('AI provider is not configured');
   const response = await fetch(`${gateway()}${path}`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json', 'HTTP-Referer': process.env.APP_URL || 'https://astrochat.app', 'X-Title': 'Astrochat' },
+    headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, 'cf-aig-authorization': `Bearer ${process.env.CF_AIG_TOKEN}`, 'Content-Type': 'application/json', 'HTTP-Referer': process.env.APP_URL || 'https://astrochat.app', 'X-Title': 'Astrochat' },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(60000),
   });

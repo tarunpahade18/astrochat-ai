@@ -23,7 +23,7 @@ Neon Auth manages its user and session tables in the `neon_auth` schema. The Wor
 
 Authenticated requests use the token returned by sign in or sign up in the `Authorization` header. The server checks each session with Neon Auth.
 
-The Cloudflare Worker source is in `worker/index.js`. Run `npm run worker:build` to create its bundled module. After changes, redeploy the bundle and preserve the Worker secret bindings. The hosted Worker uses Cloudflare AI Gateway `default`. Add an `OPENROUTER_API_KEY` Worker secret to enable AI chat, transcription, and speech. Native builds that use Expo audio or secure storage need a development or production build after adding those modules.
+The Cloudflare Worker source is in `worker/index.js`. Run `npm run worker:build` to create its bundled module. After changes, redeploy the bundle and preserve the Worker secret bindings. The hosted Worker uses Cloudflare AI Gateway `default`. Add `OPENROUTER_API_KEY` and `CF_AIG_TOKEN` Worker secrets to enable AI chat, transcription, and speech. The authenticated gateway requires `cf-aig-authorization` for provider-native requests. Native builds that use Expo audio or secure storage need a development or production build after adding those modules.
 
 ## Checks
 

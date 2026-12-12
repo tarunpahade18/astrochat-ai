@@ -26,10 +26,10 @@ async function session(request, env) {
   return data?.user?.id ? { userId: data.user.id, cookie } : null;
 }
 async function provider(env, path, data) {
-  if (!env.OPENROUTER_API_KEY || !env.CF_ACCOUNT_ID || !env.CF_AI_GATEWAY_ID) throw new Error('AI provider is not configured');
+  if (!env.OPENROUTER_API_KEY || !env.CF_AIG_TOKEN || !env.CF_ACCOUNT_ID || !env.CF_AI_GATEWAY_ID) throw new Error('AI provider is not configured');
   const response = await fetch(gatewayUrl(env) + path, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json', 'HTTP-Referer': env.APP_URL || 'https://astrochat.app', 'X-Title': 'Astrochat' },
+    headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, 'cf-aig-authorization': `Bearer ${env.CF_AIG_TOKEN}`, 'Content-Type': 'application/json', 'HTTP-Referer': env.APP_URL || 'https://astrochat.app', 'X-Title': 'Astrochat' },
     body: JSON.stringify(data),
     signal: AbortSignal.timeout(60000),
   });
