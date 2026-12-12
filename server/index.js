@@ -1,0 +1,113 @@
+import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import { rateLimit } from 'express-rate-limit';
+import { migrate, query } from './db.js';
+
+const app = express();
+app.disable('x-powered-by');
+app.use(helmet());
+app.use(cors({ origin: process.env.CORS_ORIGIN?.split(',') || false }));
+app.use(express.json({ limit: '12mb' }));
+app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, limit: 100, standardHeaders: 'draft-8', legacyHeaders: false }));
+
+const required = ['DATABASE_URL', 'NEON_AUTH_BASE_URL', 'OPENROUTER_API_KEY', 'CF_ACCOUNT_ID', 'CF_AI_GATEWAY_ID'];
+const missing = required.filter(key => !process.env[key]);
+if (missing.length) console.error('Missing environment variables:', missing.join(', '));
+
+const gateway = () => `https://gateway.ai.cloudflare.com/v1/${encodeURIComponent(process.env.CF_ACCOUNT_ID)}/${encodeURIComponent(process.env.CF_AI_GATEWAY_ID)}/openrouter/v1`;
+async function provider(path, body) {
+  if (!process.env.OPENROUTER_API_KEY || !process.env.CF_ACCOUNT_ID || !process.env.CF_AI_GATEWAY_ID) throw new Error('AI provider is not configured');
+  const response = await fetch(`${gateway()}${path}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json', 'HTTP-Referer': process.env.APP_URL || 'https://astrochat.app', 'X-Title': 'Astrochat' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(60000),
+  });
+  if (!response.ok) throw new Error(`AI provider returned ${response.status}: ${(await response.text()).slice(0, 200)}`);
+  return response;
+}
+
+const authBase = () => process.env.NEON_AUTH_BASE_URL?.replace(/\/$/, '');
+async function auth(req, res, next) {
+  try {
+    const cookie = Buffer.from((req.headers.authorization || '').replace(/^Bearer /, ''), 'base64url').toString('utf8');
+    if (!cookie.startsWith('__Secure-neon-auth.session_token=') && !cookie.startsWith('neon-auth.session_token=')) return res.status(401).json({ error: 'Please sign in again.' });
+    const response = await fetch(authBase() + '/get-session', { headers: { Cookie: cookie } });
+    const session = await response.json();
+    if (!response.ok || !session?.user?.id) return res.status(401).json({ error: 'Session expired. Please sign in again.' });
+    req.userId = session.user.id;
+    next();
+  } catch { res.status(401).json({ error: 'Please sign in again.' }); }
+}
+function fail(res, error) { console.error(error); res.status(502).json({ error: error.message || 'Request failed' }); }
+app.get('/api/health', async (_req, res) => {
+  try { await query('SELECT 1'); res.json({ ok: true }); }
+  catch { res.status(503).json({ ok: false }); }
+});
+async function signInOrUp(req, res, mode) {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const name = String(req.body.name || '').trim();
+  const password = String(req.body.password || '');
+  if (!/^\S+@\S+\.\S+$/.test(email) || (mode === 'signup' && !name) || password.length < 8) return res.status(400).json({ error: 'Enter a valid email and password of at least 8 characters.' });
+  try {
+    const response = await fetch(authBase() + (mode === 'signup' ? '/sign-up/email' : '/sign-in/email'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Origin: process.env.APP_URL || 'http://localhost:8081' },
+      body: JSON.stringify(mode === 'signup' ? { email, password, name: name.slice(0, 80) } : { email, password }),
+    });
+    const data = await response.json();
+    if (!response.ok) return res.status(response.status < 500 ? response.status : 502).json({ error: data.message || 'Authentication failed' });
+    const cookie = response.headers.getSetCookie().map(item => item.split(';')[0]).find(item => item.includes('session_token='));
+    if (!cookie) return res.status(502).json({ error: 'Neon Auth did not return a session. Check email verification settings.' });
+    res.status(mode === 'signup' ? 201 : 200).json({ user: data.user, token: Buffer.from(cookie).toString('base64url') });
+  } catch (error) { fail(res, error); }
+}
+app.post('/api/auth/signup', (req, res) => signInOrUp(req, res, 'signup'));
+app.post('/api/auth/signin', (req, res) => signInOrUp(req, res, 'signin'));
+app.post('/api/auth/signout', auth, async (req, res) => {
+  const cookie = Buffer.from(req.headers.authorization.replace(/^Bearer /, ''), 'base64url').toString('utf8');
+  try {
+    await fetch(authBase() + '/sign-out', { method: 'POST', headers: { Cookie: cookie, Origin: process.env.APP_URL || 'http://localhost:8081' } });
+    res.json({ ok: true });
+  } catch (error) { fail(res, error); }
+});
+app.get('/api/messages', auth, async (req, res) => {
+  try { const result = await query('SELECT id,role,content,created_at FROM astro_messages WHERE user_id=$1 ORDER BY created_at ASC LIMIT 100', [req.userId]); res.json({ messages: result.rows }); }
+  catch (error) { fail(res, error); }
+});
+app.post('/api/chat', auth, async (req, res) => {
+  const message = String(req.body.message || '').trim();
+  if (!message || message.length > 4000) return res.status(400).json({ error: 'Message must be 1 to 4000 characters.' });
+  try {
+    const history = await query('SELECT role,content FROM astro_messages WHERE user_id=$1 ORDER BY created_at DESC LIMIT 16', [req.userId]);
+    const messages = [{ role: 'system', content: 'You are Astrochat, a warm and grounded astrology companion. Offer reflective, concise guidance. Astrology is for self-reflection, not certainty. Never claim to know a birth chart without birth details. Avoid definitive medical, legal, or financial advice.' }, ...history.rows.reverse().map(row => ({ role: row.role, content: row.content })), { role: 'user', content: message }];
+    const response = await provider('/chat/completions', { model: process.env.CHAT_MODEL || 'openai/gpt-4o-mini', messages, temperature: 0.8, max_tokens: 350 });
+    const data = await response.json();
+    const reply = data.choices?.[0]?.message?.content;
+    if (typeof reply !== 'string' || !reply.trim()) throw new Error('AI returned an empty response');
+    await query('INSERT INTO astro_messages(user_id,role,content) VALUES($1,$2,$3),($1,$4,$5)', [req.userId, 'user', message, 'assistant', reply]);
+    res.json({ reply });
+  } catch (error) { fail(res, error); }
+});
+app.post('/api/transcribe', auth, async (req, res) => {
+  const { data, format } = req.body || {};
+  if (typeof data !== 'string' || data.length > 11000000 || !['m4a', 'mp4', 'wav', 'webm'].includes(format)) return res.status(400).json({ error: 'Unsupported or oversized audio.' });
+  try {
+    const response = await provider('/audio/transcriptions', { model: process.env.STT_MODEL || 'openai/whisper-1', input_audio: { data, format } });
+    const result = await response.json();
+    res.json({ text: result.text || result.transcription || '' });
+  } catch (error) { fail(res, error); }
+});
+app.post('/api/speech', auth, async (req, res) => {
+  const text = String(req.body.text || '').trim();
+  if (!text || text.length > 2000) return res.status(400).json({ error: 'Speech text must be 1 to 2000 characters.' });
+  try {
+    const response = await provider('/audio/speech', { model: process.env.TTS_MODEL || 'google/gemini-2.5-flash-tts', input: text, voice: process.env.TTS_VOICE || 'Kore', response_format: 'wav' });
+    const bytes = Buffer.from(await response.arrayBuffer());
+    res.json({ audio: bytes.toString('base64'), mimeType: 'audio/wav' });
+  } catch (error) { fail(res, error); }
+});
+const port = Number(process.env.PORT || 3001);
+if (process.env.DATABASE_URL) migrate().then(() => app.listen(port, '0.0.0.0', () => console.log(`Astrochat API on port ${port}`))).catch(error => { console.error(error); process.exit(1); });
+export default app;

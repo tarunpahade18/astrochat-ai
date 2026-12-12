@@ -1,56 +1,29 @@
-# Welcome to your Expo app 👋
+# Astrochat
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Expo voice chat app with an Express API, Neon Postgres, Neon-managed Better Auth, and OpenRouter through Cloudflare AI Gateway.
 
-## Get started
+## Run locally
 
-1. Install dependencies
+1. Copy `.env.example` to `.env`. Set `DATABASE_URL` and `NEON_AUTH_BASE_URL`. The local `.env` is ignored by Git.
+2. Set `OPENROUTER_API_KEY`, `CF_ACCOUNT_ID`, and `CF_AI_GATEWAY_ID` in `.env` to enable AI chat, transcription, and speech. Create an AI Gateway in Cloudflare and use its gateway name for `CF_AI_GATEWAY_ID`.
+3. Run `npm run server` in one terminal and `npx expo start` in another.
+4. On a physical phone, set `EXPO_PUBLIC_API_URL` to your computer's LAN URL, such as `http://192.168.1.10:3001`. The app also tries to infer the Expo development server host.
 
-   ```bash
-   npm install
-   ```
+The API creates the `astro_messages` table on startup. Neon Auth manages its user and session tables in the `neon_auth` schema. The server keeps all provider and database credentials. Only the server URL is sent to the app.
 
-2. Start the app
+## API
 
-   ```bash
-   npx expo start
-   ```
+- `POST /api/auth/signup`, `POST /api/auth/signin`, `POST /api/auth/signout`
+- `GET /api/messages`
+- `POST /api/chat` with a `message` field
+- `POST /api/transcribe` with base64 audio in `data` and its `format`
+- `POST /api/speech` with a `text` field
+- `GET /api/health`
 
-In the output, you'll find options to open the app in a
+Authenticated requests use the token returned by sign in or sign up in the `Authorization` header. The server checks each session with Neon Auth.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+For deployment, serve the Express API over HTTPS, set `EXPO_PUBLIC_API_URL` to its public URL, and restrict `CORS_ORIGIN` to your web app origin. Native builds that use Expo audio or secure storage need a development or production build after adding those modules.
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## Checks
 
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
-```
-
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
-
-### Other setup steps
-
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Run `npx expo lint` and `npx tsc --noEmit` for the app. Run `node --check server/index.js` to check server syntax.
