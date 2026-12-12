@@ -1,15 +1,16 @@
 # Astrochat
 
-Expo voice chat app with an Express API, Neon Postgres, Neon-managed Better Auth, and OpenRouter through Cloudflare AI Gateway.
+Expo voice chat app with a Cloudflare Worker API, Neon Postgres, Neon-managed Better Auth, and OpenRouter through Cloudflare AI Gateway. The original Express server remains available for local development.
+
+The production API is at https://astrochat-api.tarunpahade55.workers.dev. The app uses this URL by default.
 
 ## Run locally
 
 1. Copy `.env.example` to `.env`. Set `DATABASE_URL` and `NEON_AUTH_BASE_URL`. The local `.env` is ignored by Git.
-2. Set `OPENROUTER_API_KEY`, `CF_ACCOUNT_ID`, and `CF_AI_GATEWAY_ID` in `.env` to enable AI chat, transcription, and speech. Create an AI Gateway in Cloudflare and use its gateway name for `CF_AI_GATEWAY_ID`.
-3. Run `npm run server` in one terminal and `npx expo start` in another.
-4. On a physical phone, set `EXPO_PUBLIC_API_URL` to your computer's LAN URL, such as `http://192.168.1.10:3001`. The app also tries to infer the Expo development server host.
+2. Run `npx expo start`. Its API URL comes from `EXPO_PUBLIC_API_URL` or the hosted default.
+3. To use the local Express API, run `npm run server` and set `EXPO_PUBLIC_API_URL` to your computer's LAN URL, such as `http://192.168.1.10:3001`.
 
-The API creates the `astro_messages` table on startup. Neon Auth manages its user and session tables in the `neon_auth` schema. The server keeps all provider and database credentials. Only the server URL is sent to the app.
+Neon Auth manages its user and session tables in the `neon_auth` schema. The Worker has `DATABASE_URL` and `NEON_AUTH_BASE_URL` as secret bindings. The app receives only the public API URL.
 
 ## API
 
@@ -22,8 +23,8 @@ The API creates the `astro_messages` table on startup. Neon Auth manages its use
 
 Authenticated requests use the token returned by sign in or sign up in the `Authorization` header. The server checks each session with Neon Auth.
 
-For deployment, serve the Express API over HTTPS, set `EXPO_PUBLIC_API_URL` to its public URL, and restrict `CORS_ORIGIN` to your web app origin. Native builds that use Expo audio or secure storage need a development or production build after adding those modules.
+The Cloudflare Worker source is in `worker/index.js`. Run `npm run worker:build` to create its bundled module. After changes, redeploy the bundle and preserve the Worker secret bindings. The hosted Worker uses Cloudflare AI Gateway `default`. Add an `OPENROUTER_API_KEY` Worker secret to enable AI chat, transcription, and speech. Native builds that use Expo audio or secure storage need a development or production build after adding those modules.
 
 ## Checks
 
-Run `npx expo lint` and `npx tsc --noEmit` for the app. Run `node --check server/index.js` to check server syntax.
+Run `npx expo lint` and `npx tsc --noEmit` for the app. Run `node --check server/index.js` and `npm run worker:build` for the backend.

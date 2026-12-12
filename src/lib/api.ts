@@ -1,9 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
-import Constants from 'expo-constants';
 
-const devHost = Constants.expoConfig?.hostUri?.split(':')[0];
-const base = process.env.EXPO_PUBLIC_API_URL || (devHost ? `http://${devHost}:3001` : 'http://localhost:3001');
+const base = process.env.EXPO_PUBLIC_API_URL || 'https://astrochat-api.tarunpahade55.workers.dev';
 const tokenKey = 'astrochat_token';
 export type Message = { id?: string; role: 'user' | 'assistant'; content: string; created_at?: string };
 
