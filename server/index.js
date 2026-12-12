@@ -82,7 +82,7 @@ app.post('/api/chat', auth, async (req, res) => {
   try {
     const history = await query('SELECT role,content FROM astro_messages WHERE user_id=$1 ORDER BY created_at DESC LIMIT 16', [req.userId]);
     const messages = [{ role: 'system', content: 'You are Astrochat, a warm and grounded astrology companion. Offer reflective, concise guidance. Astrology is for self-reflection, not certainty. Never claim to know a birth chart without birth details. Avoid definitive medical, legal, or financial advice.' }, ...history.rows.reverse().map(row => ({ role: row.role, content: row.content })), { role: 'user', content: message }];
-    const response = await provider('/chat/completions', { model: process.env.CHAT_MODEL || 'openai/gpt-4o-mini', messages, temperature: 0.8, max_tokens: 350 });
+    const response = await provider('/chat/completions', { model: process.env.CHAT_MODEL || 'nvidia/nemotron-3.5-lightning', messages, temperature: 0.8, max_tokens: 350 });
     const data = await response.json();
     const reply = data.choices?.[0]?.message?.content;
     if (typeof reply !== 'string' || !reply.trim()) throw new Error('AI returned an empty response');
@@ -94,7 +94,7 @@ app.post('/api/transcribe', auth, async (req, res) => {
   const { data, format } = req.body || {};
   if (typeof data !== 'string' || data.length > 11000000 || !['m4a', 'mp4', 'wav', 'webm'].includes(format)) return res.status(400).json({ error: 'Unsupported or oversized audio.' });
   try {
-    const response = await provider('/audio/transcriptions', { model: process.env.STT_MODEL || 'openai/whisper-1', input_audio: { data, format } });
+    const response = await provider('/audio/transcriptions', { model: process.env.STT_MODEL || 'nvidia/nemotron-3.5-transcribe', input_audio: { data, format } });
     const result = await response.json();
     res.json({ text: result.text || result.transcription || '' });
   } catch (error) { fail(res, error); }

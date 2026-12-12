@@ -79,7 +79,7 @@ async function handle(request, env) {
     if (!message || message.length > 4000) return error('Message must be 1 to 4000 characters.', 400);
     const history = await sql.query('SELECT role,content FROM astro_messages WHERE user_id=$1 ORDER BY created_at DESC LIMIT 16', [identity.userId]);
     const messages = [{ role: 'system', content: 'You are Astrochat, a warm and grounded astrology companion. Offer reflective, concise guidance. Astrology is for self-reflection, not certainty. Never claim to know a birth chart without birth details. Avoid definitive medical, legal, or financial advice.' }, ...history.reverse().map(row => ({ role: row.role, content: row.content })), { role: 'user', content: message }];
-    const response = await provider(env, '/chat/completions', { model: env.CHAT_MODEL || 'openai/gpt-4o-mini', messages, temperature: 0.8, max_tokens: 350 });
+    const response = await provider(env, '/chat/completions', { model: env.CHAT_MODEL || 'nvidia/nemotron-3.5-lightning', messages, temperature: 0.8, max_tokens: 350 });
     const data = await response.json();
     const reply = data.choices?.[0]?.message?.content;
     if (typeof reply !== 'string' || !reply.trim()) throw new Error('AI returned an empty response');
@@ -89,7 +89,7 @@ async function handle(request, env) {
   if (pathname === '/api/transcribe' && request.method === 'POST') {
     const input = await body(request);
     if (typeof input.data !== 'string' || input.data.length > 11000000 || !['m4a', 'mp4', 'wav', 'webm'].includes(input.format)) return error('Unsupported or oversized audio.', 400);
-    const response = await provider(env, '/audio/transcriptions', { model: env.STT_MODEL || 'openai/whisper-1', input_audio: { data: input.data, format: input.format } });
+    const response = await provider(env, '/audio/transcriptions', { model: env.STT_MODEL || 'nvidia/nemotron-3.5-transcribe', input_audio: { data: input.data, format: input.format } });
     const result = await response.json();
     return json({ text: result.text || result.transcription || '' });
   }

@@ -4,6 +4,8 @@ Expo voice chat app with a Cloudflare Worker API, Neon Postgres, Neon-managed Be
 
 The production API is at https://astrochat-api.tarunpahade55.workers.dev. The app uses this URL by default.
 
+OpenRouter uses NVIDIA Nemotron 3.5 Lightning for chat and Nemotron 3.5 Transcribe for speech input. Spoken replies use Gemini 2.5 Flash TTS because OpenRouter does not list a Nemotron speech generation model.
+
 ## Run locally
 
 1. Copy `.env.example` to `.env`. Set `DATABASE_URL` and `NEON_AUTH_BASE_URL`. The local `.env` is ignored by Git.
