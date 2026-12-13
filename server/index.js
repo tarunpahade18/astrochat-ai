@@ -4,6 +4,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { migrate, query } from './db.js';
+import { astrologySystemPrompt, cleanAstrologyReply } from '../shared/astrologyPrompt.mjs';
 
 const app = express();
 app.disable('x-powered-by');
@@ -21,7 +22,7 @@ async function provider(path, body) {
   if (!process.env.OPENROUTER_API_KEY || !process.env.CF_AIG_TOKEN || !process.env.CF_ACCOUNT_ID || !process.env.CF_AI_GATEWAY_ID) throw new Error('AI provider is not configured');
   const response = await fetch(`${gateway()}${path}`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, 'cf-aig-authorization': `Bearer ${process.env.CF_AIG_TOKEN}`, 'Content-Type': 'application/json', 'HTTP-Referer': process.env.APP_URL || 'https://astrochat.app', 'X-Title': 'Astrochat' },
+    headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, 'cf-aig-authorization': `Bearer ${process.env.CF_AIG_TOKEN}`, 'Content-Type': 'application/json', 'HTTP-Referer': process.env.APP_URL || 'https://astrochat-api.tarunpahade55.workers.dev', 'X-Title': 'Astrovaani' },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(60000),
   });
@@ -38,6 +39,7 @@ async function auth(req, res, next) {
     const session = await response.json();
     if (!response.ok || !session?.user?.id) return res.status(401).json({ error: 'Session expired. Please sign in again.' });
     req.userId = session.user.id;
+    req.user = session.user;
     next();
   } catch { res.status(401).json({ error: 'Please sign in again.' }); }
 }
@@ -65,6 +67,22 @@ async function signInOrUp(req, res, mode) {
 }
 app.post('/api/auth/signup', (req, res) => signInOrUp(req, res, 'signup'));
 app.post('/api/auth/signin', (req, res) => signInOrUp(req, res, 'signin'));
+app.post('/api/auth/apple', async (req, res) => {
+  const identityToken = typeof req.body.identityToken === 'string' ? req.body.identityToken : '';
+  if (!identityToken || identityToken.length > 10000) return res.status(400).json({ error: 'Apple identity token is missing.' });
+  try {
+    const response = await fetch(authBase() + '/sign-in/social', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Origin: process.env.APP_URL || 'http://localhost:8081' },
+      body: JSON.stringify({ provider: 'apple', idToken: { token: identityToken } }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) return res.status(response.status < 500 ? response.status : 502).json({ error: data.message || 'Apple sign-in failed. Check the Apple provider in Neon Auth.' });
+    const cookies = response.headers.getSetCookie?.() || [response.headers.get('set-cookie') || ''];
+    const cookie = cookies.map(item => item.split(';')[0]).find(item => item.includes('session_token='));
+    if (!cookie) return res.status(502).json({ error: 'Neon Auth did not return an Apple session.' });
+    res.json({ user: data.user, token: Buffer.from(cookie).toString('base64url') });
+  } catch (error) { fail(res, error); }
+});
 app.post('/api/auth/signout', auth, async (req, res) => {
   const cookie = Buffer.from(req.headers.authorization.replace(/^Bearer /, ''), 'base64url').toString('utf8');
   try {
@@ -72,6 +90,7 @@ app.post('/api/auth/signout', auth, async (req, res) => {
     res.json({ ok: true });
   } catch (error) { fail(res, error); }
 });
+app.get('/api/profile', auth, (req, res) => res.json({ name: req.user.name || '', email: req.user.email || '' }));
 app.get('/api/messages', auth, async (req, res) => {
   try { const result = await query('SELECT id,role,content,created_at FROM astro_messages WHERE user_id=$1 ORDER BY created_at ASC LIMIT 100', [req.userId]); res.json({ messages: result.rows }); }
   catch (error) { fail(res, error); }
@@ -81,11 +100,13 @@ app.post('/api/chat', auth, async (req, res) => {
   if (!message || message.length > 4000) return res.status(400).json({ error: 'Message must be 1 to 4000 characters.' });
   try {
     const history = await query('SELECT role,content FROM astro_messages WHERE user_id=$1 ORDER BY created_at DESC LIMIT 16', [req.userId]);
-    const messages = [{ role: 'system', content: 'You are Astrochat, a warm and grounded astrology companion. Offer reflective, concise guidance. Astrology is for self-reflection, not certainty. Never claim to know a birth chart without birth details. Avoid definitive medical, legal, or financial advice.' }, ...history.rows.reverse().map(row => ({ role: row.role, content: row.content })), { role: 'user', content: message }];
-    const response = await provider('/chat/completions', { model: process.env.CHAT_MODEL || 'nvidia/nemotron-3.5-lightning', messages, temperature: 0.8, max_tokens: 350 });
+    const messages = [{ role: 'system', content: astrologySystemPrompt }, ...history.rows.reverse().map(row => ({ role: row.role, content: row.content })), { role: 'user', content: message }];
+    const response = await provider('/chat/completions', { model: process.env.CHAT_MODEL || 'nvidia/nemotron-3.5-lightning', messages, temperature: 0.8, max_tokens: 260 });
     const data = await response.json();
-    const reply = data.choices?.[0]?.message?.content;
-    if (typeof reply !== 'string' || !reply.trim()) throw new Error('AI returned an empty response');
+    const rawReply = data.choices?.[0]?.message?.content;
+    if (typeof rawReply !== 'string') throw new Error('AI returned an empty response');
+    const reply = cleanAstrologyReply(rawReply);
+    if (!reply) throw new Error('AI returned an empty response');
     await query('INSERT INTO astro_messages(user_id,role,content) VALUES($1,$2,$3),($1,$4,$5)', [req.userId, 'user', message, 'assistant', reply]);
     res.json({ reply });
   } catch (error) { fail(res, error); }
@@ -109,5 +130,5 @@ app.post('/api/speech', auth, async (req, res) => {
   } catch (error) { fail(res, error); }
 });
 const port = Number(process.env.PORT || 3001);
-if (process.env.DATABASE_URL) migrate().then(() => app.listen(port, '0.0.0.0', () => console.log(`Astrochat API on port ${port}`))).catch(error => { console.error(error); process.exit(1); });
+if (process.env.DATABASE_URL) migrate().then(() => app.listen(port, '0.0.0.0', () => console.log(`Astrovaani API on port ${port}`))).catch(error => { console.error(error); process.exit(1); });
 export default app;
