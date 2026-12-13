@@ -38,9 +38,8 @@ async function provider(env, path, data) {
   return response;
 }
 async function elevenlabsProvider(env, path, init = {}) {
-  if (!env.ELEVENLABS_API_KEY || !env.CF_AIG_TOKEN || !env.CF_ACCOUNT_ID || !env.CF_AI_GATEWAY_ID) throw new Error('ElevenLabs speech provider is not configured');
+  if (!env.CF_AIG_TOKEN || !env.CF_ACCOUNT_ID || !env.CF_AI_GATEWAY_ID) throw new Error('Cloudflare AI Gateway is not configured');
   const headers = new Headers(init.headers || {});
-  headers.set('xi-api-key', env.ELEVENLABS_API_KEY);
   headers.set('cf-aig-authorization', `Bearer ${env.CF_AIG_TOKEN}`);
   const response = await fetch(elevenlabsUrl(env) + path, { ...init, headers, signal: AbortSignal.timeout(60000) });
   if (!response.ok) throw new Error(`ElevenLabs returned ${response.status}: ${(await response.text()).slice(0, 200)}`);
