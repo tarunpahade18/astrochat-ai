@@ -59,9 +59,9 @@ export default function HomeScreen() {
   async function speak(reply: string, credential: string) {
     try {
       const result = await api<{audio: string}>('/speech', { method: 'POST', body: { text: reply }, token: credential });
-      if (Platform.OS === 'web') player.replace('data:audio/wav;base64,' + result.audio);
+      if (Platform.OS === 'web') player.replace('data:audio/mpeg;base64,' + result.audio);
       else {
-        const file = new File(Paths.cache, 'astrochat-reply.wav');
+        const file = new File(Paths.cache, 'astrochat-reply.mp3');
         await file.write(result.audio, { encoding: 'base64' });
         player.replace(file.uri);
       }
