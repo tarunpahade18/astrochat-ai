@@ -113,6 +113,16 @@ app.post('/api/auth/signout', auth, async (req, res) => {
     res.json({ ok: true });
   } catch (error) { fail(res, error); }
 });
+app.post('/api/auth/delete-account', auth, async (req, res) => {
+  const cookie = Buffer.from(req.headers.authorization.replace(/^Bearer /, ''), 'base64url').toString('utf8');
+  try {
+    await query('DELETE FROM astro_messages WHERE user_id=$1', [req.userId]);
+    const response = await fetch(authBase() + '/delete-user', { method: 'POST', headers: { Cookie: cookie, Origin: process.env.APP_URL || 'http://localhost:8081', 'Content-Type': 'application/json' }, body: '{}' });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) return res.status(response.status < 500 ? response.status : 502).json({ error: result.message || 'Could not delete the account. Sign in again and retry.' });
+    res.json({ ok: true });
+  } catch (error) { fail(res, error); }
+});
 app.get('/api/profile', auth, (req, res) => res.json({ name: req.user.name || '', email: req.user.email || '' }));
 app.get('/api/messages', auth, async (req, res) => {
   try { const result = await query('SELECT id,role,content,created_at FROM astro_messages WHERE user_id=$1 ORDER BY created_at ASC LIMIT 100', [req.userId]); res.json({ messages: result.rows }); }

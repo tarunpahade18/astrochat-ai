@@ -115,6 +115,18 @@ async function handle(request, env) {
     await fetch(authUrl(env) + '/sign-out', { method: 'POST', headers: { Cookie: identity.cookie, Origin: env.APP_URL || 'http://localhost:8081' } });
     return json({ ok: true });
   }
+  if (pathname === '/api/auth/delete-account' && request.method === 'POST') {
+    const sql = database(env);
+    await sql.query('DELETE FROM astro_messages WHERE user_id=$1', [identity.userId]);
+    const response = await fetch(authUrl(env) + '/delete-user', {
+      method: 'POST',
+      headers: { Cookie: identity.cookie, Origin: env.APP_URL || 'http://localhost:8081', 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) return error(result.message || 'Could not delete the account. Sign in again and retry.', response.status < 500 ? response.status : 502);
+    return json({ ok: true });
+  }
   if (pathname === '/api/messages' && request.method === 'GET') {
     const messages = await sql.query('SELECT id,role,content,created_at FROM astro_messages WHERE user_id=$1 ORDER BY created_at ASC LIMIT 100', [identity.userId]);
     return json({ messages });

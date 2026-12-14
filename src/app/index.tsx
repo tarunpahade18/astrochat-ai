@@ -5,9 +5,9 @@ import Svg, { Circle, Defs, Ellipse, Path, RadialGradient, Stop } from 'react-na
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
 import { router } from 'expo-router';
-import { api, ApiError, getToken, saveToken, type Message } from '@/lib/api';
+import { api, getToken, saveToken, type Message } from '@/lib/api';
 import { hasSeenOnboarding } from '@/lib/onboarding';
-import { configurePurchases, hasPro, refreshCustomerInfo } from '@/lib/subscriptions';
+// Hard paywall: import { configurePurchases, hasPro, refreshCustomerInfo } from '@/lib/subscriptions';
 import { checkMessageLimit } from '@/lib/usageLimit';
 import { splitForSpeech } from '@/lib/speech';
 
@@ -15,7 +15,6 @@ const gold = '#E7C994';
 const orbSize = Math.min(Dimensions.get('window').width - 72, Dimensions.get('window').height * .34, 280);
 type VoicePhase = 'idle' | 'listening' | 'thinking' | 'speaking';
 type SpeechQueue = { run: number; parts: string[]; audio: Map<number, Promise<{ audio: string }>>; credential: string };
-type AccessInfo = { isPro: boolean };
 
 function CosmicOrb({ phase, volume }: { phase: VoicePhase; volume: Animated.Value }) {
   const [breath] = useState(() => new Animated.Value(0));
@@ -67,7 +66,6 @@ export default function HomeScreen() {
   const active = useRef(false);
   const busyRef = useRef(false);
   const tokenRef = useRef<string | null>(null);
-  const accessRef = useRef<AccessInfo | null>(null);
   const accountRef = useRef<string | null>(null);
   const greetStarted = useRef(false);
   const micPermissionReady = useRef(false);
@@ -86,10 +84,8 @@ export default function HomeScreen() {
       try {
         const profile = await api<{ email: string }>('/profile', { token: value });
         accountRef.current = profile.email.trim().toLowerCase();
-        const access = { isPro: hasPro(await configurePurchases(accountRef.current)) };
-        accessRef.current = access;
-        if (!access.isPro) { router.replace('/paywall'); return; }
-      } catch { router.replace('/paywall'); return; }
+        // Hard paywall: if (!hasPro(await configurePurchases(accountRef.current))) { router.replace('/paywall'); return; }
+      } catch { accountRef.current = 'local'; }
       api<{messages: Message[]}>('/messages', { token: value }).then(result => setNotes(result.messages)).catch(error => {
         if (error instanceof Error && error.message.includes('sign in')) { void saveToken(null); router.replace('/auth'); }
         else setStatus('Could not load previous messages');
@@ -116,8 +112,8 @@ export default function HomeScreen() {
         else {
           speechQueue.current = null;
           setSpeaking(false);
-          if (accessRef.current && !accessRef.current.isPro) router.replace('/paywall');
-          else { setStatus('I’m listening…'); void startListening(); }
+          // Hard paywall: if (!hasPro(await refreshCustomerInfo())) { router.replace('/paywall'); return; }
+          setStatus('I’m listening…'); void startListening();
         }
       }
     });
@@ -171,7 +167,7 @@ export default function HomeScreen() {
 
   async function startListening() {
     if (!active.current || busyRef.current) return;
-    if (!hasPro(await refreshCustomerInfo())) { accessRef.current = { isPro: false }; router.replace('/paywall'); return; }
+    // Hard paywall: if (!hasPro(await refreshCustomerInfo())) { router.replace('/paywall'); return; }
     const limit = await checkMessageLimit(accountRef.current || '');
     if (!limit.allowed) { setStatus(`Daily message limit reached. Try again after ${new Date(limit.resetsAt).toLocaleTimeString()}.`); return; }
     try {
@@ -239,7 +235,7 @@ export default function HomeScreen() {
 
   async function chat(value: string, credential = token) {
     if (!credential || busyRef.current) return;
-    if (!hasPro(await refreshCustomerInfo())) { accessRef.current = { isPro: false }; router.replace('/paywall'); return; }
+    // Hard paywall: if (!hasPro(await refreshCustomerInfo())) { router.replace('/paywall'); return; }
     const limit = await checkMessageLimit(accountRef.current || '', true);
     if (!limit.allowed) { setStatus(`Daily message limit reached. Try again after ${new Date(limit.resetsAt).toLocaleTimeString()}.`); return; }
     setMessage('');
@@ -260,7 +256,6 @@ export default function HomeScreen() {
       await speak(result.reply, credential);
     } catch (cause) {
       setNotes(previous => previous.slice(0, -1));
-      if (cause instanceof ApiError && cause.code === 'SUBSCRIPTION_REQUIRED') { router.replace('/paywall'); return; }
       setStatus(cause instanceof Error ? cause.message : 'Could not send message');
     } finally { setThinking(false); busyRef.current = false; }
   }

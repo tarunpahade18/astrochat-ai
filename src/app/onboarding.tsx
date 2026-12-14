@@ -17,7 +17,7 @@ export default function OnboardingScreen() {
     if (page < pages.length - 1) { setPage(value => value + 1); return; }
     if (busy) return;
     setBusy(true);
-    try { await finishOnboarding(); router.replace('/paywall'); }
+    try { await finishOnboarding(); /* Hard paywall: router.replace('/paywall'); */ router.replace('/'); }
     finally { setBusy(false); }
   }
   return <View style={s.root}><SafeAreaView style={s.safe}>
