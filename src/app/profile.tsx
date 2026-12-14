@@ -3,18 +3,33 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { api, getToken, saveToken } from '@/lib/api';
+import { configurePurchases, hasPro, refreshCustomerInfo, restoreSubscription, showCustomerCenter } from '@/lib/subscriptions';
 
 type Profile = { name: string; email: string };
 
 export default function ProfileScreen() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState('');
+  const [pro, setPro] = useState(false);
   useEffect(() => {
     getToken().then(token => {
       if (!token) { router.replace('/auth'); return; }
-      api<Profile>('/profile', { token }).then(setProfile).catch(() => setError('Could not load your profile.'));
+      api<Profile>('/profile', { token }).then(async result => {
+        setProfile(result);
+        setPro(hasPro(await configurePurchases(result.email.trim().toLowerCase())));
+      }).catch(cause => setError(cause instanceof Error ? cause.message : 'Could not load your profile.'));
     }).catch(() => setError('Could not load your profile.'));
   }, []);
+  async function manageSubscription() {
+    setError('');
+    try { await showCustomerCenter(); setPro(hasPro(await refreshCustomerInfo())); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not open subscriptions.'); }
+  }
+  async function restore() {
+    setError('');
+    try { setPro(hasPro(await restoreSubscription())); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not restore purchases.'); }
+  }
   async function signOut() {
     const token = await getToken();
     if (token) await api('/auth/signout', { method: 'POST', token }).catch(() => {});
@@ -28,6 +43,8 @@ export default function ProfileScreen() {
       {!!profile?.email && <Text style={s.email}>{profile.email}</Text>}
       {!!error && <Text style={s.error}>{error}</Text>}
       <View style={s.card}><Text style={s.cardTitle}>Your account</Text><Text style={s.cardText}>Your conversations are saved to your account so you can return to them.</Text></View>
+      <Pressable accessibilityRole="button" onPress={() => pro ? void manageSubscription() : router.push('/paywall')} style={s.signOut}><Text style={s.signOutText}>{pro ? 'Manage subscription' : 'Explore Astrovaani Pro'}</Text></Pressable>
+      <Pressable accessibilityRole="button" onPress={() => { void restore(); }} style={s.signOut}><Text style={s.signOutText}>Restore purchases</Text></Pressable>
       <Pressable accessibilityRole="button" onPress={signOut} style={s.signOut}><Text style={s.signOutText}>Sign out</Text></Pressable>
     </View>
   </SafeAreaView></View>;

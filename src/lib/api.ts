@@ -4,6 +4,9 @@ import { Platform } from 'react-native';
 const base = process.env.EXPO_PUBLIC_API_URL || 'https://astrochat-api.tarunpahade55.workers.dev';
 const tokenKey = 'astrochat_token';
 export type Message = { id?: string; role: 'user' | 'assistant'; content: string; created_at?: string };
+export class ApiError extends Error {
+  constructor(message: string, public status: number, public code?: string) { super(message); }
+}
 
 export async function getToken() {
   return Platform.OS === 'web' ? globalThis.localStorage?.getItem(tokenKey) : SecureStore.getItemAsync(tokenKey);
@@ -22,6 +25,6 @@ export async function api<T>(path: string, options: { method?: string; body?: un
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || 'Request failed');
+  if (!response.ok) throw new ApiError(result.error || 'Request failed', response.status, result.code);
   return result as T;
 }

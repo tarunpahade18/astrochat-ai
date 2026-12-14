@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { ImageBackground, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, saveToken } from '@/lib/api';
+import { hasSeenOnboarding } from '@/lib/onboarding';
 
 const ink='#0c0718', gold='#ffcf93';
 
@@ -15,7 +16,7 @@ export default function AuthScreen(){
  useEffect(()=>{if(Platform.OS==='ios') void AppleAuthentication.isAvailableAsync().then(setAppleAvailable).catch(()=>setAppleAvailable(false));},[]);
  async function submit(){
  if(busy)return;setBusy(true);setError('');
- try{const result=await api<{token:string}>('/auth/'+mode,{method:'POST',body:{name,email,password}});await saveToken(result.token);router.replace('/');}
+ try{const result=await api<{token:string}>('/auth/'+mode,{method:'POST',body:{name,email,password}});await saveToken(result.token);router.replace((await hasSeenOnboarding()) ? '/paywall' : '/onboarding');}
  catch(cause){setError(cause instanceof Error?cause.message:'Could not sign in');}finally{setBusy(false);}
  }
  async function signInWithApple(){
@@ -24,7 +25,7 @@ export default function AuthScreen(){
  const credential=await AppleAuthentication.signInAsync({requestedScopes:[AppleAuthentication.AppleAuthenticationScope.FULL_NAME,AppleAuthentication.AppleAuthenticationScope.EMAIL]});
  if(!credential.identityToken)throw new Error('Apple did not return an identity token.');
  const result=await api<{token:string}>('/auth/apple',{method:'POST',body:{identityToken:credential.identityToken}});
- await saveToken(result.token);router.replace('/');
+ await saveToken(result.token);router.replace((await hasSeenOnboarding()) ? '/paywall' : '/onboarding');
  }catch(cause){if(cause instanceof Error&&'code' in cause&&cause.code==='ERR_REQUEST_CANCELED')return;setError(cause instanceof Error?cause.message:'Apple sign-in failed');}
  finally{setBusy(false);}
  }
