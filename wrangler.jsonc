@@ -3,9 +3,10 @@
   "main": "worker/dist/worker.js",
   "compatibility_date": "2026-12-13",
   "workers_dev": true,
-  "ai": { "binding": "AI" },
   "vars": {
     "CORS_ORIGIN": "http://localhost:8081",
-    "CHAT_MODEL": "nvidia/nemotron-3-ultra-550b-a55b:free"
+    "CHAT_MODEL": "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "STT_MODEL": "fish-audio/transcribe-2-pro:free",
+    "TTS_MODEL": "fish-audio/s3-pro:free"
   }
 }

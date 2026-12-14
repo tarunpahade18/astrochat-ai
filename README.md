@@ -6,7 +6,7 @@ Expo voice chat app with a Cloudflare Worker API, Neon Postgres, Neon-managed Be
 
 The production API is at https://astrochat-api.tarunpahade55.workers.dev. The app uses this URL by default.
 
-The deployed Worker uses OpenRouter's NVIDIA Nemotron 3 Ultra for chat and Cloudflare Workers AI Aura 2 English for spoken replies. The mobile app uses device speech recognition to end a spoken turn automatically. Cloudflare Whisper remains available at `/api/transcribe` for uploaded recordings.
+The deployed Worker uses OpenRouter's NVIDIA Nemotron 3 Ultra for chat, Fish Audio S3 Pro for spoken replies, and Fish Audio Transcribe 2 Pro for uploaded recordings. The mobile app records a spoken turn until the user taps Finish, then sends it to `/api/transcribe`.
 
 ## Run locally
 
@@ -32,9 +32,9 @@ Neon Auth manages its user and session tables in the `neon_auth` schema. The Wor
 
 Authenticated requests use the token returned by sign in or sign up in the `Authorization` header. The server checks each session with Neon Auth.
 
-The Cloudflare Worker source is in `worker/index.js`, with deployment settings in `wrangler.jsonc`. Run `npm run worker:build` and `wrangler deploy` to publish it. The deployed Worker needs `DATABASE_URL`, `NEON_AUTH_BASE_URL`, and `OPENROUTER_SECRET` as secret bindings; `AI` is configured in `wrangler.jsonc`. Keep provider keys out of Expo public variables and plain text Worker variables.
+The Cloudflare Worker source is in `worker/index.js`, with deployment settings in `wrangler.jsonc`. Run `npm run worker:build` and `wrangler deploy` to publish it. The deployed Worker needs `DATABASE_URL`, `NEON_AUTH_BASE_URL`, and `OPENROUTER_SECRET` as secret bindings. Keep provider keys out of Expo public variables and plain text Worker variables.
 
-After sign-in, the orb greets the user with an astrology question and starts listening when playback finishes. In a development or production native build, speech recognition supplies interim captions, automatically ends each spoken turn, and microphone volume drives the orb animation. In Expo Go, the app records when the orb or voice pill is touched and transcribes after a second touch; Expo Go does not contain `expo-speech-recognition`. Each AI reply is split into short speech parts, with the next parts prepared while the first plays. The reply appears one page at a time below the orb, with no more than three lines visible; the full conversation remains in History. A cylindrical Talk Now voice control sits above the smaller Type instead action and changes to listening, finish, or a red interrupt action as needed. The profile icon opens account details and sign-out. The shared chat prompt keeps spoken replies brief, focused on astrology, and free of emojis and bold markers.
+After sign-in, the orb greets the user with an astrology question and starts recording when playback finishes. Tap the orb or voice control again to finish the recording and transcribe it through OpenRouter. Each AI reply is split into short speech parts, with the next parts prepared while the first plays. The reply appears one page at a time below the orb, with no more than three lines visible; the full conversation remains in History. A cylindrical Talk Now voice control sits above the smaller Type instead action and changes to listening, finish, or a red interrupt action as needed. The profile icon opens account details and sign-out. The shared chat prompt keeps spoken replies brief, focused on astrology, and free of emojis and bold markers.
 
 ## Checks
 

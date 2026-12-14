@@ -115,7 +115,7 @@ app.post('/api/transcribe', auth, async (req, res) => {
   const { data, format } = req.body || {};
   if (typeof data !== 'string' || data.length > 11000000 || !['m4a', 'mp4', 'wav', 'webm'].includes(format)) return res.status(400).json({ error: 'Unsupported or oversized audio.' });
   try {
-    const response = await provider('/audio/transcriptions', { model: process.env.STT_MODEL || 'nvidia/nemotron-3.5-transcribe', input_audio: { data, format } });
+    const response = await provider('/audio/transcriptions', { model: process.env.STT_MODEL || 'fish-audio/transcribe-2-pro:free', input_audio: { data, format } });
     const result = await response.json();
     res.json({ text: result.text || result.transcription || '' });
   } catch (error) { fail(res, error); }
@@ -124,9 +124,9 @@ app.post('/api/speech', auth, async (req, res) => {
   const text = String(req.body.text || '').trim();
   if (!text || text.length > 2000) return res.status(400).json({ error: 'Speech text must be 1 to 2000 characters.' });
   try {
-    const response = await provider('/audio/speech', { model: process.env.TTS_MODEL || 'google/gemini-2.5-flash-tts', input: text, voice: process.env.TTS_VOICE || 'Kore', response_format: 'wav' });
+    const response = await provider('/audio/speech', { model: process.env.TTS_MODEL || 'fish-audio/s3-pro:free', input: text, response_format: 'mp3' });
     const bytes = Buffer.from(await response.arrayBuffer());
-    res.json({ audio: bytes.toString('base64'), mimeType: 'audio/wav' });
+    res.json({ audio: bytes.toString('base64'), mimeType: 'audio/mpeg' });
   } catch (error) { fail(res, error); }
 });
 const port = Number(process.env.PORT || 3001);

@@ -37,12 +37,6 @@ async function provider(env, path, data) {
   if (!response.ok) throw new Error(`AI provider returned ${response.status}: ${(await response.text()).slice(0, 200)}`);
   return response;
 }
-function decodeAudio(data) {
-  const raw = atob(data);
-  const bytes = new Uint8Array(raw.length);
-  for (let index = 0; index < raw.length; index += 1) bytes[index] = raw.charCodeAt(index);
-  return bytes;
-}
 async function signInOrUp(request, env, mode) {
   const input = await body(request);
   const email = String(input.email || '').trim().toLowerCase();
@@ -116,17 +110,16 @@ async function handle(request, env) {
   if (pathname === '/api/transcribe' && request.method === 'POST') {
     const input = await body(request);
     if (typeof input.data !== 'string' || input.data.length > 11000000 || !['m4a', 'mp4', 'wav', 'webm'].includes(input.format)) return error('Unsupported or oversized audio.', 400);
-    if (!env.AI) throw new Error('Workers AI binding is missing');
-    const result = await env.AI.run('@cf/openai/whisper', { audio: [...decodeAudio(input.data)] });
+    const response = await provider(env, '/audio/transcriptions', { model: env.STT_MODEL || 'fish-audio/transcribe-2-pro:free', input_audio: { data: input.data, format: input.format } });
+    const result = await response.json();
     return json({ text: result.text || '' });
   }
   if (pathname === '/api/speech' && request.method === 'POST') {
     const input = await body(request);
     const text = String(input.text || '').trim();
     if (!text || text.length > 2000) return error('Speech text must be 1 to 2000 characters.', 400);
-    if (!env.AI) throw new Error('Workers AI binding is missing');
-    const audio = await env.AI.run('@cf/deepgram/aura-2-en', { text, speaker: env.TTS_SPEAKER || 'luna' });
-    const bytes = new Uint8Array(await new Response(audio).arrayBuffer());
+    const response = await provider(env, '/audio/speech', { model: env.TTS_MODEL || 'fish-audio/s3-pro:free', input: text, response_format: 'mp3' });
+    const bytes = new Uint8Array(await response.arrayBuffer());
     let encoded = '';
     for (let offset = 0; offset < bytes.length; offset += 32768) encoded += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
     return json({ audio: btoa(encoded), mimeType: 'audio/mpeg' });

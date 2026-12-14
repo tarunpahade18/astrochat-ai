@@ -4,7 +4,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Ellipse, Path, RadialGradient, Stop } from 'react-native-svg';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
-import { requireOptionalNativeModule } from 'expo';
 import { router } from 'expo-router';
 import { api, getToken, saveToken, type Message } from '@/lib/api';
 import { splitForSpeech } from '@/lib/speech';
@@ -50,7 +49,6 @@ function CosmicOrb({ phase, volume }: { phase: VoicePhase; volume: Animated.Valu
 export default function HomeScreen() {
   const player = useAudioPlayer(null);
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const nativeRecognitionAvailable = Platform.OS !== 'web' && !!requireOptionalNativeModule('ExpoSpeechRecognition');
   const [status, setStatus] = useState('Your companion is arriving…');
   const [visibleReply, setVisibleReply] = useState('');
   const [replyPage, setReplyPage] = useState(0);
@@ -64,7 +62,6 @@ export default function HomeScreen() {
   const [showTyping, setShowTyping] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [volume] = useState(() => new Animated.Value(0));
-  const heard = useRef('');
   const active = useRef(false);
   const busyRef = useRef(false);
   const tokenRef = useRef<string | null>(null);
@@ -74,37 +71,6 @@ export default function HomeScreen() {
   const speechQueue = useRef<SpeechQueue | null>(null);
   const speechIndex = useRef(-1);
   const completedIndex = useRef(-1);
-
-  useEffect(() => {
-    if (!nativeRecognitionAvailable) return;
-    // Expo Go does not include this module; load it only after checking the native runtime.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const recognition = require('expo-speech-recognition').ExpoSpeechRecognitionModule as typeof import('expo-speech-recognition').ExpoSpeechRecognitionModule;
-    const result = recognition.addListener('result', (event) => {
-      const text = event.results.map((item) => item.transcript).join(' ').trim();
-      if (text) { heard.current = text; setStatus(text); }
-    });
-    const meter = recognition.addListener('volumechange', (event) => {
-      volume.setValue(Math.max(0, Math.min(1, (event.value + 2) / 12)));
-    });
-    const end = recognition.addListener('end', () => {
-      setListening(false);
-      volume.setValue(0);
-      if (!active.current) return;
-      const text = heard.current.trim();
-      heard.current = '';
-      if (text && tokenRef.current) void chat(text, tokenRef.current);
-      else setStatus('I’m here. Touch the orb when you’re ready to talk.');
-    });
-    const error = recognition.addListener('error', (event) => {
-      setListening(false);
-      volume.setValue(0);
-      if (event.error !== 'no-speech' && event.error !== 'aborted') setStatus('Could not hear you. Touch the orb to try again.');
-    });
-    return () => { result.remove(); meter.remove(); end.remove(); error.remove(); };
-  // Recognition listeners are attached once for the current native runtime.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nativeRecognitionAvailable, volume]);
 
   useEffect(() => {
     getToken().then(value => {
@@ -197,31 +163,16 @@ export default function HomeScreen() {
   async function startListening() {
     if (!active.current || busyRef.current) return;
     try {
-      if (!nativeRecognitionAvailable) {
-        if (!micPermissionReady.current) {
-          const permission = await AudioModule.requestRecordingPermissionsAsync();
-          if (!permission.granted) { setStatus('Microphone access is needed. Touch the orb to try again.'); return; }
-          micPermissionReady.current = true;
-        }
-        await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-        await recorder.prepareToRecordAsync();
-        recorder.record();
-        setListening(true);
-        setStatus('I’m listening. Touch the orb when you finish.');
-        return;
-      }
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const recognition = require('expo-speech-recognition').ExpoSpeechRecognitionModule as typeof import('expo-speech-recognition').ExpoSpeechRecognitionModule;
       if (!micPermissionReady.current) {
-        const permission = await recognition.requestPermissionsAsync();
+        const permission = await AudioModule.requestRecordingPermissionsAsync();
         if (!permission.granted) { setStatus('Microphone access is needed. Touch the orb to try again.'); return; }
         micPermissionReady.current = true;
       }
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-      heard.current = '';
-      recognition.start({ lang: 'en-US', interimResults: true, continuous: false, volumeChangeEventOptions: { enabled: true, intervalMillis: 100 } });
+      await recorder.prepareToRecordAsync();
+      recorder.record();
       setListening(true);
-      setStatus('I’m listening…');
+      setStatus('I am listening. Touch the orb when you finish.');
     } catch { setStatus('Could not start listening. Touch the orb to try again.'); }
   }
 
@@ -316,12 +267,7 @@ export default function HomeScreen() {
       setThinking(false);
       busyRef.current = false;
     }
-    if (listening && !nativeRecognitionAvailable) void finishFallbackRecording();
-    else if (listening) {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const recognition = require('expo-speech-recognition').ExpoSpeechRecognitionModule as typeof import('expo-speech-recognition').ExpoSpeechRecognitionModule;
-      recognition.stop();
-    }
+    if (listening) void finishFallbackRecording();
     else void startListening();
   }
   function sendMessage() {
@@ -332,7 +278,7 @@ export default function HomeScreen() {
   }
   const phase: VoicePhase = listening ? 'listening' : thinking ? 'thinking' : speaking ? 'speaking' : 'idle';
   const phaseLabel = phase === 'listening' ? 'Listening' : phase === 'thinking' ? 'Thinking' : phase === 'speaking' ? 'Speaking' : 'Ready to listen';
-  const voiceLabel = speaking || speechQueue.current ? 'Interrupt' : listening ? nativeRecognitionAvailable ? 'Listening…' : 'Listening · Finish' : thinking ? 'Preparing…' : 'Talk Now';
+  const voiceLabel = speaking || speechQueue.current ? 'Interrupt' : listening ? 'Listening · Finish' : thinking ? 'Preparing…' : 'Talk Now';
   return <View style={s.root}><SafeAreaView style={s.safe}><KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <View style={s.header}>
       <Text style={s.brand}>✦  ASTROVAANI</Text>
