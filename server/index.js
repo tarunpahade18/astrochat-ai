@@ -18,6 +18,7 @@ const missing = required.filter(key => !process.env[key]);
 if (missing.length) console.error('Missing environment variables:', missing.join(', '));
 
 const gateway = () => `https://gateway.ai.cloudflare.com/v1/${encodeURIComponent(process.env.CF_ACCOUNT_ID)}/${encodeURIComponent(process.env.CF_AI_GATEWAY_ID)}/openrouter/v1`;
+const audioTypes = { m4a: 'audio/mp4', mp4: 'audio/mp4', wav: 'audio/wav', webm: 'audio/webm' };
 async function provider(path, body) {
   if (!process.env.OPENROUTER_API_KEY || !process.env.CF_AIG_TOKEN || !process.env.CF_ACCOUNT_ID || !process.env.CF_AI_GATEWAY_ID) throw new Error('AI provider is not configured');
   const response = await fetch(`${gateway()}${path}`, {
@@ -27,6 +28,17 @@ async function provider(path, body) {
     signal: AbortSignal.timeout(60000),
   });
   if (!response.ok) throw new Error(`AI provider returned ${response.status}: ${(await response.text()).slice(0, 200)}`);
+  return response;
+}
+async function deepgram(path, body, contentType) {
+  if (!process.env.DEEPGRAM_API) throw new Error('Deepgram API key is missing');
+  const response = await fetch(`https://api.deepgram.com/v1/${path}`, {
+    method: 'POST',
+    headers: { Authorization: `Token ${process.env.DEEPGRAM_API}`, 'Content-Type': contentType },
+    body,
+    signal: AbortSignal.timeout(60000),
+  });
+  if (!response.ok) throw new Error(`Deepgram returned ${response.status}: ${(await response.text()).slice(0, 200)}`);
   return response;
 }
 
@@ -115,16 +127,20 @@ app.post('/api/transcribe', auth, async (req, res) => {
   const { data, format } = req.body || {};
   if (typeof data !== 'string' || data.length > 11000000 || !['m4a', 'mp4', 'wav', 'webm'].includes(format)) return res.status(400).json({ error: 'Unsupported or oversized audio.' });
   try {
-    const response = await provider('/audio/transcriptions', { model: process.env.STT_MODEL || 'fish-audio/transcribe-2-pro:free', input_audio: { data, format } });
+    const response = process.env.AUDIO_PROVIDER === 'openrouter'
+      ? await provider('/audio/transcriptions', { model: process.env.STT_MODEL || 'fish-audio/transcribe-2-pro:free', input_audio: { data, format } })
+      : await deepgram(`listen?model=${encodeURIComponent(process.env.DEEPGRAM_STT_MODEL || 'nova-3')}&smart_format=true`, Buffer.from(data, 'base64'), audioTypes[format]);
     const result = await response.json();
-    res.json({ text: result.text || result.transcription || '' });
+    res.json({ text: result.text || result.results?.channels?.[0]?.alternatives?.[0]?.transcript || '' });
   } catch (error) { fail(res, error); }
 });
 app.post('/api/speech', auth, async (req, res) => {
   const text = String(req.body.text || '').trim();
   if (!text || text.length > 2000) return res.status(400).json({ error: 'Speech text must be 1 to 2000 characters.' });
   try {
-    const response = await provider('/audio/speech', { model: process.env.TTS_MODEL || 'fish-audio/s3-pro:free', input: text, response_format: 'mp3' });
+    const response = process.env.AUDIO_PROVIDER === 'openrouter'
+      ? await provider('/audio/speech', { model: process.env.TTS_MODEL || 'fish-audio/s3-pro:free', input: text, response_format: 'mp3' })
+      : await deepgram(`speak?model=${encodeURIComponent(process.env.DEEPGRAM_TTS_MODEL || 'aura-2-luna-en')}&encoding=mp3`, JSON.stringify({ text }), 'application/json');
     const bytes = Buffer.from(await response.arrayBuffer());
     res.json({ audio: bytes.toString('base64'), mimeType: 'audio/mpeg' });
   } catch (error) { fail(res, error); }

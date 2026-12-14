@@ -7,6 +7,7 @@ const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(d
 const error = (message, status) => json({ error: message }, status);
 const authUrl = env => env.NEON_AUTH_BASE_URL.replace(/\/$/, '');
 const openRouterUrl = 'https://openrouter.ai/api/v1';
+const audioTypes = { m4a: 'audio/mp4', mp4: 'audio/mp4', wav: 'audio/wav', webm: 'audio/webm' };
 const encodeCookie = cookie => btoa(cookie).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const decodeCookie = token => atob(token.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - token.length % 4) % 4));
 const database = env => neon(env.DATABASE_URL);
@@ -36,6 +37,21 @@ async function provider(env, path, data) {
   });
   if (!response.ok) throw new Error(`AI provider returned ${response.status}: ${(await response.text()).slice(0, 200)}`);
   return response;
+}
+async function deepgram(env, path, data, contentType) {
+  if (!env.DEEPGRAM_API) throw new Error('Deepgram API key is missing from the Worker');
+  const response = await fetch(`https://api.deepgram.com/v1/${path}`, {
+    method: 'POST',
+    headers: { Authorization: `Token ${env.DEEPGRAM_API}`, 'Content-Type': contentType },
+    body: data,
+    signal: AbortSignal.timeout(60000),
+  });
+  if (!response.ok) throw new Error(`Deepgram returned ${response.status}: ${(await response.text()).slice(0, 200)}`);
+  return response;
+}
+function decodeAudio(data) {
+  const raw = atob(data);
+  return Uint8Array.from(raw, char => char.charCodeAt(0));
 }
 async function signInOrUp(request, env, mode) {
   const input = await body(request);
@@ -110,15 +126,19 @@ async function handle(request, env) {
   if (pathname === '/api/transcribe' && request.method === 'POST') {
     const input = await body(request);
     if (typeof input.data !== 'string' || input.data.length > 11000000 || !['m4a', 'mp4', 'wav', 'webm'].includes(input.format)) return error('Unsupported or oversized audio.', 400);
-    const response = await provider(env, '/audio/transcriptions', { model: env.STT_MODEL || 'fish-audio/transcribe-2-pro:free', input_audio: { data: input.data, format: input.format } });
+    const response = env.AUDIO_PROVIDER === 'openrouter'
+      ? await provider(env, '/audio/transcriptions', { model: env.STT_MODEL || 'fish-audio/transcribe-2-pro:free', input_audio: { data: input.data, format: input.format } })
+      : await deepgram(env, `listen?model=${encodeURIComponent(env.DEEPGRAM_STT_MODEL || 'nova-3')}&smart_format=true`, decodeAudio(input.data), audioTypes[input.format]);
     const result = await response.json();
-    return json({ text: result.text || '' });
+    return json({ text: result.text || result.results?.channels?.[0]?.alternatives?.[0]?.transcript || '' });
   }
   if (pathname === '/api/speech' && request.method === 'POST') {
     const input = await body(request);
     const text = String(input.text || '').trim();
     if (!text || text.length > 2000) return error('Speech text must be 1 to 2000 characters.', 400);
-    const response = await provider(env, '/audio/speech', { model: env.TTS_MODEL || 'fish-audio/s3-pro:free', input: text, response_format: 'mp3' });
+    const response = env.AUDIO_PROVIDER === 'openrouter'
+      ? await provider(env, '/audio/speech', { model: env.TTS_MODEL || 'fish-audio/s3-pro:free', input: text, response_format: 'mp3' })
+      : await deepgram(env, `speak?model=${encodeURIComponent(env.DEEPGRAM_TTS_MODEL || 'aura-2-luna-en')}&encoding=mp3`, JSON.stringify({ text }), 'application/json');
     const bytes = new Uint8Array(await response.arrayBuffer());
     let encoded = '';
     for (let offset = 0; offset < bytes.length; offset += 32768) encoded += String.fromCharCode(...bytes.subarray(offset, offset + 32768));

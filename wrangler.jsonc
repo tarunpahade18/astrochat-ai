@@ -6,6 +6,9 @@
   "vars": {
     "CORS_ORIGIN": "http://localhost:8081",
     "CHAT_MODEL": "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "AUDIO_PROVIDER": "deepgram",
+    "DEEPGRAM_STT_MODEL": "nova-3",
+    "DEEPGRAM_TTS_MODEL": "aura-2-luna-en",
     "STT_MODEL": "fish-audio/transcribe-2-pro:free",
     "TTS_MODEL": "fish-audio/s3-pro:free"
   }
