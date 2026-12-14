@@ -6,7 +6,7 @@ Expo voice chat app with a Cloudflare Worker API, Neon Postgres, Neon-managed Be
 
 The production API is at https://astrochat-api.tarunpahade55.workers.dev. The app uses this URL by default.
 
-The Worker uses OpenRouter's NVIDIA Nemotron 3 Ultra for chat and Deepgram for voice. Deepgram Nova 3 transcribes recordings, and Aura 2 Luna speaks replies. Set `AUDIO_PROVIDER=openrouter` to use the retained Fish Audio speech and transcription paths instead. The mobile app records a spoken turn until the user taps Finish, then sends it to `/api/transcribe`.
+The Worker uses Groq GPT OSS 20B for chat and Deepgram for voice. Deepgram Nova 3 transcribes recordings, and Aura 2 Luna speaks replies. Set `CHAT_PROVIDER=openrouter` to use the retained OpenRouter chat path, or `AUDIO_PROVIDER=openrouter` to use Fish Audio for speech and transcription. The mobile app records a spoken turn until the user taps Finish, then sends it to `/api/transcribe`.
 
 ## Run locally
 
@@ -32,7 +32,7 @@ Neon Auth manages its user and session tables in the `neon_auth` schema. The Wor
 
 Authenticated requests use the token returned by sign in or sign up in the `Authorization` header. The server checks each session with Neon Auth.
 
-The Cloudflare Worker source is in `worker/index.js`, with deployment settings in `wrangler.jsonc`. Run `npm run worker:build` and `wrangler deploy` to publish it. The deployed Worker needs `DATABASE_URL`, `NEON_AUTH_BASE_URL`, `OPENROUTER_SECRET`, and `DEEPGRAM_API` as secret bindings. Keep provider keys out of Expo public variables and plain text Worker variables.
+The Cloudflare Worker source is in `worker/index.js`, with deployment settings in `wrangler.jsonc`. Run `npm run worker:build` and `wrangler deploy` to publish it. The deployed Worker needs `DATABASE_URL`, `NEON_AUTH_BASE_URL`, `OPENROUTER_SECRET`, `DEEPGRAM_API`, and `GROQ_API` as secret bindings. Keep provider keys out of Expo public variables and plain text Worker variables.
 
 After sign-in, the orb greets the user with an astrology question and starts recording when playback finishes. Tap the orb or voice control again to finish the recording and transcribe it through OpenRouter. Each AI reply is split into short speech parts, with the next parts prepared while the first plays. The reply appears one page at a time below the orb, with no more than three lines visible; the full conversation remains in History. A cylindrical Talk Now voice control sits above the smaller Type instead action and changes to listening, finish, or a red interrupt action as needed. The profile icon opens account details and sign-out. The shared chat prompt keeps spoken replies brief, focused on astrology, and free of emojis and bold markers.
 

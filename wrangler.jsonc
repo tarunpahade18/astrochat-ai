@@ -6,6 +6,8 @@
   "vars": {
     "CORS_ORIGIN": "http://localhost:8081",
     "CHAT_MODEL": "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "CHAT_PROVIDER": "groq",
+    "GROQ_CHAT_MODEL": "openai/gpt-oss-20b",
     "AUDIO_PROVIDER": "deepgram",
     "DEEPGRAM_STT_MODEL": "nova-3",
     "DEEPGRAM_TTS_MODEL": "aura-2-luna-en",

@@ -38,6 +38,18 @@ async function provider(env, path, data) {
   if (!response.ok) throw new Error(`AI provider returned ${response.status}: ${(await response.text()).slice(0, 200)}`);
   return response;
 }
+async function chatProvider(env, data) {
+  if (env.CHAT_PROVIDER === 'openrouter') return provider(env, '/chat/completions', data);
+  if (!env.GROQ_API) throw new Error('Groq API key is missing from the Worker');
+  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env.GROQ_API}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...data, model: env.GROQ_CHAT_MODEL || 'openai/gpt-oss-20b' }),
+    signal: AbortSignal.timeout(60000),
+  });
+  if (!response.ok) throw new Error(`Groq returned ${response.status}: ${(await response.text()).slice(0, 200)}`);
+  return response;
+}
 async function deepgram(env, path, data, contentType) {
   if (!env.DEEPGRAM_API) throw new Error('Deepgram API key is missing from the Worker');
   const response = await fetch(`https://api.deepgram.com/v1/${path}`, {
@@ -114,7 +126,7 @@ async function handle(request, env) {
     if (!message || message.length > 4000) return error('Message must be 1 to 4000 characters.', 400);
     const history = await sql.query('SELECT role,content FROM astro_messages WHERE user_id=$1 ORDER BY created_at DESC LIMIT 16', [identity.userId]);
     const messages = [{ role: 'system', content: astrologySystemPrompt }, ...history.reverse().map(row => ({ role: row.role, content: row.content })), { role: 'user', content: message }];
-    const response = await provider(env, '/chat/completions', { model: env.CHAT_MODEL || 'nvidia/nemotron-3-ultra-550b-a55b:free', messages, temperature: 0.8, max_tokens: 260 });
+    const response = await chatProvider(env, { model: env.CHAT_MODEL || 'nvidia/nemotron-3-ultra-550b-a55b:free', messages, temperature: 0.8, max_tokens: 260 });
     const data = await response.json();
     const rawReply = data.choices?.[0]?.message?.content;
     if (typeof rawReply !== 'string') throw new Error('AI returned an empty response');

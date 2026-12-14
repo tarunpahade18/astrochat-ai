@@ -51,8 +51,6 @@ export default function HomeScreen() {
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [status, setStatus] = useState('Your companion is arriving…');
   const [visibleReply, setVisibleReply] = useState('');
-  const [replyPage, setReplyPage] = useState(0);
-  const [replyPageCount, setReplyPageCount] = useState(0);
   const [message, setMessage] = useState('');
   const [notes, setNotes] = useState<Message[]>([]);
   const [listening, setListening] = useState(false);
@@ -141,8 +139,6 @@ export default function HomeScreen() {
       speechIndex.current = index;
       completedIndex.current = -1;
       setVisibleReply(queue.parts[index]);
-      setReplyPage(index + 1);
-      setReplyPageCount(queue.parts.length);
       setThinking(false);
       setSpeaking(true);
       setStatus('Speaking');
@@ -153,7 +149,6 @@ export default function HomeScreen() {
       if (speechQueue.current?.run !== queue.run) return;
       speechQueue.current = null;
       setVisibleReply(queue.parts[Math.max(0, index)]);
-      setReplyPage(Math.max(0, index) + 1);
       setThinking(false);
       setSpeaking(false);
       setStatus('Audio unavailable. Touch Tap to talk to reply.');
@@ -209,8 +204,6 @@ export default function HomeScreen() {
     completedIndex.current = -1;
     setThinking(true);
     setVisibleReply('');
-    setReplyPage(0);
-    setReplyPageCount(parts.length);
     setStatus('Preparing voice…');
     prepareSpeechPart(queue, 0);
     prepareSpeechPart(queue, 1);
@@ -221,7 +214,6 @@ export default function HomeScreen() {
       if (speechQueue.current?.run === queue.run) {
         speechQueue.current = null;
         setVisibleReply(parts[0]);
-        setReplyPage(1);
         setThinking(false);
         setStatus('Audio unavailable. Tap to talk to continue.');
       }
@@ -239,8 +231,6 @@ export default function HomeScreen() {
     busyRef.current = true;
     setThinking(true);
     setVisibleReply('');
-    setReplyPage(0);
-    setReplyPageCount(0);
     setNotes(previous => [...previous, { role: 'user', content: value }]);
     setStatus('Reading the stars…');
     try {
@@ -260,7 +250,6 @@ export default function HomeScreen() {
       speechQueue.current = null;
       if (queue) {
         setVisibleReply(queue.parts[Math.max(0, speechIndex.current)]);
-        setReplyPage(Math.max(0, speechIndex.current) + 1);
       }
       player.pause();
       setSpeaking(false);
@@ -296,7 +285,7 @@ export default function HomeScreen() {
       <View style={s.liveText}>
         <View style={s.phaseRow}><View style={[s.phaseDot, phase === 'listening' && s.listeningDot]}/><Text style={s.phaseLabel}>{phaseLabel.toUpperCase()}</Text></View>
         <Text style={s.statusText} numberOfLines={2}>{status}</Text>
-        {!!visibleReply && <View style={s.replyPage}><Text style={s.caption} numberOfLines={3}>{visibleReply}</Text>{replyPageCount > 1 && <Text style={s.replyCount}>{replyPage} / {replyPageCount}</Text>}</View>}
+        {!!visibleReply && <View style={s.replyPage}><Text style={s.caption} numberOfLines={3}>{visibleReply}</Text></View>}
       </View>
     </View>}
     <View style={s.footer}>
@@ -326,7 +315,6 @@ const s = StyleSheet.create({
   statusText:{color:'#AAA0BA',fontSize:13,lineHeight:19,textAlign:'center',marginTop:8},
   replyPage:{width:'100%',minHeight:78,alignItems:'center',justifyContent:'center',paddingHorizontal:8,marginTop:8},
   caption:{color:'#F0E8F3',fontSize:15,lineHeight:22,textAlign:'center'},
-  replyCount:{color:'#786F8B',fontSize:10,marginTop:7},
   footer:{paddingHorizontal:24,paddingBottom:13,paddingTop:8,alignItems:'center',gap:9},
   actionRow:{alignItems:'center',justifyContent:'center',gap:1},
   voiceButton:{minWidth:190,height:50,borderRadius:25,backgroundColor:'#DAC09A',paddingHorizontal:22,flexDirection:'row',gap:9,alignItems:'center',justifyContent:'center'},
