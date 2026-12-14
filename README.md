@@ -6,7 +6,7 @@ Expo voice chat app with a Cloudflare Worker API, Neon Postgres, Neon-managed Be
 
 The production API is at https://astrochat-api.tarunpahade55.workers.dev. The app uses this URL by default.
 
-The Worker uses Groq GPT OSS 20B for chat and Deepgram for voice. Deepgram Nova 3 transcribes recordings, and Aura 2 Luna speaks replies. Set `CHAT_PROVIDER=openrouter` to use the retained OpenRouter chat path, or `AUDIO_PROVIDER=openrouter` to use Fish Audio for speech and transcription. The mobile app records a spoken turn until the user taps Finish, then sends it to `/api/transcribe`.
+The Worker uses OpenRouter for chat and Deepgram for voice. Deepgram Nova 3 transcribes recordings, and Aura 2 Luna speaks replies. Set `AUDIO_PROVIDER=groq` to use Groq Whisper for transcription and Orpheus for speech, or `AUDIO_PROVIDER=openrouter` to use Fish Audio. The mobile app records a spoken turn until the user taps Finish, then sends it to `/api/transcribe`.
 
 ## Run locally
 

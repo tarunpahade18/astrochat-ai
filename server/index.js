@@ -30,13 +30,12 @@ async function provider(path, body) {
   if (!response.ok) throw new Error(`AI provider returned ${response.status}: ${(await response.text()).slice(0, 200)}`);
   return response;
 }
-async function chatProvider(body) {
-  if (process.env.CHAT_PROVIDER === 'openrouter') return provider('/chat/completions', body);
+async function groq(path, body, contentType) {
   if (!process.env.GROQ_API) throw new Error('Groq API key is missing');
-  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+  const response = await fetch(`https://api.groq.com/openai/v1/${path}`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${process.env.GROQ_API}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...body, model: process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-20b' }),
+    headers: { Authorization: `Bearer ${process.env.GROQ_API}`, ...(contentType ? { 'Content-Type': contentType } : {}) },
+    body,
     signal: AbortSignal.timeout(60000),
   });
   if (!response.ok) throw new Error(`Groq returned ${response.status}: ${(await response.text()).slice(0, 200)}`);
@@ -125,7 +124,7 @@ app.post('/api/chat', auth, async (req, res) => {
   try {
     const history = await query('SELECT role,content FROM astro_messages WHERE user_id=$1 ORDER BY created_at DESC LIMIT 16', [req.userId]);
     const messages = [{ role: 'system', content: astrologySystemPrompt }, ...history.rows.reverse().map(row => ({ role: row.role, content: row.content })), { role: 'user', content: message }];
-    const response = await chatProvider({ model: process.env.CHAT_MODEL || 'nvidia/nemotron-3.5-lightning', messages, temperature: 0.8, max_tokens: 260 });
+    const response = await provider('/chat/completions', { model: process.env.CHAT_MODEL || 'nvidia/nemotron-3.5-lightning', messages, temperature: 0.8, max_tokens: 260 });
     const data = await response.json();
     const rawReply = data.choices?.[0]?.message?.content;
     if (typeof rawReply !== 'string') throw new Error('AI returned an empty response');
@@ -139,9 +138,14 @@ app.post('/api/transcribe', auth, async (req, res) => {
   const { data, format } = req.body || {};
   if (typeof data !== 'string' || data.length > 11000000 || !['m4a', 'mp4', 'wav', 'webm'].includes(format)) return res.status(400).json({ error: 'Unsupported or oversized audio.' });
   try {
-    const response = process.env.AUDIO_PROVIDER === 'openrouter'
-      ? await provider('/audio/transcriptions', { model: process.env.STT_MODEL || 'fish-audio/transcribe-2-pro:free', input_audio: { data, format } })
-      : await deepgram(`listen?model=${encodeURIComponent(process.env.DEEPGRAM_STT_MODEL || 'nova-3')}&smart_format=true`, Buffer.from(data, 'base64'), audioTypes[format]);
+    let response;
+    if (process.env.AUDIO_PROVIDER === 'openrouter') response = await provider('/audio/transcriptions', { model: process.env.STT_MODEL || 'fish-audio/transcribe-2-pro:free', input_audio: { data, format } });
+    else if (process.env.AUDIO_PROVIDER === 'groq') {
+      const form = new FormData();
+      form.append('model', process.env.GROQ_STT_MODEL || 'whisper-large-v3-turbo');
+      form.append('file', new Blob([Buffer.from(data, 'base64')], { type: audioTypes[format] }), `recording.${format}`);
+      response = await groq('audio/transcriptions', form);
+    } else response = await deepgram(`listen?model=${encodeURIComponent(process.env.DEEPGRAM_STT_MODEL || 'nova-3')}&smart_format=true`, Buffer.from(data, 'base64'), audioTypes[format]);
     const result = await response.json();
     res.json({ text: result.text || result.results?.channels?.[0]?.alternatives?.[0]?.transcript || '' });
   } catch (error) { fail(res, error); }
@@ -152,7 +156,9 @@ app.post('/api/speech', auth, async (req, res) => {
   try {
     const response = process.env.AUDIO_PROVIDER === 'openrouter'
       ? await provider('/audio/speech', { model: process.env.TTS_MODEL || 'fish-audio/s3-pro:free', input: text, response_format: 'mp3' })
-      : await deepgram(`speak?model=${encodeURIComponent(process.env.DEEPGRAM_TTS_MODEL || 'aura-2-luna-en')}&encoding=mp3`, JSON.stringify({ text }), 'application/json');
+      : process.env.AUDIO_PROVIDER === 'groq'
+        ? await groq('audio/speech', JSON.stringify({ model: process.env.GROQ_TTS_MODEL || 'canopylabs/orpheus-v1-english', voice: process.env.GROQ_TTS_VOICE || 'hannah', input: text, response_format: 'mp3' }), 'application/json')
+        : await deepgram(`speak?model=${encodeURIComponent(process.env.DEEPGRAM_TTS_MODEL || 'aura-2-luna-en')}&encoding=mp3`, JSON.stringify({ text }), 'application/json');
     const bytes = Buffer.from(await response.arrayBuffer());
     res.json({ audio: bytes.toString('base64'), mimeType: 'audio/mpeg' });
   } catch (error) { fail(res, error); }

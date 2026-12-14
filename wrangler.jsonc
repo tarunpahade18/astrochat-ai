@@ -6,11 +6,12 @@
   "vars": {
     "CORS_ORIGIN": "http://localhost:8081",
     "CHAT_MODEL": "nvidia/nemotron-3-ultra-550b-a55b:free",
-    "CHAT_PROVIDER": "groq",
-    "GROQ_CHAT_MODEL": "openai/gpt-oss-20b",
     "AUDIO_PROVIDER": "deepgram",
     "DEEPGRAM_STT_MODEL": "nova-3",
     "DEEPGRAM_TTS_MODEL": "aura-2-luna-en",
+    "GROQ_STT_MODEL": "whisper-large-v3-turbo",
+    "GROQ_TTS_MODEL": "canopylabs/orpheus-v1-english",
+    "GROQ_TTS_VOICE": "hannah",
     "STT_MODEL": "fish-audio/transcribe-2-pro:free",
     "TTS_MODEL": "fish-audio/s3-pro:free"
   }
